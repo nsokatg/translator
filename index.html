@@ -78,6 +78,7 @@ button:disabled{opacity:.45;cursor:not-allowed;box-shadow:none}
 }
 .toggle input{margin:0;accent-color:#4b7f96}
 #top button{padding:8px 12px;font-weight:600}
+#delKey{background:#fff9f2;border-color:#e8d5bd}
 #save{background:#eef6f8}
 #clear{background:#fff8f6;border-color:#e6d2cc}
 #size{background:#f5f3fa;border-color:#dcd5ea}
@@ -220,11 +221,13 @@ body.xl .tv .dst{font-size:40px;line-height:1.35}
 </head>
 <body>
 <div id="top">
-  <input id="key" type="password" placeholder="Gemini APIキー（保存されません）" autocomplete="off">
+  <input id="key" type="password" placeholder="Gemini APIキー" autocomplete="off">
+  <label class="toggle"><input id="saveKey" type="checkbox" checked> キーを保存</label>
+  <button id="delKey" type="button">キー削除</button>
   <label class="toggle"><input id="voice" type="checkbox" checked> 訳を読み上げる</label>
-  <button id="save">ログを保存</button>
-  <button id="clear">消去</button>
-  <button id="size">字幕を特大に</button>
+  <button id="save" type="button">ログを保存</button>
+  <button id="clear" type="button">消去</button>
+  <button id="size" type="button">字幕を特大に</button>
   <label class="toggle"><input id="orig" type="checkbox"> テレビの原文も表示</label>
 </div>
 <div id="status" role="status" aria-live="polite">APIキーを入力し、話す側のボタンを押してください。</div>
@@ -243,12 +246,42 @@ body.xl .tv .dst{font-size:40px;line-height:1.35}
 <script>
 const MODEL = "models/gemini-4-live-translate";
 const URL_BASE = "wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContent?key=";
+const KEY_STORAGE = "gemini_live_translate_api_key_v1";
 const $ = id => document.getElementById(id);
 const records = [];
 let run = 0, openedAt = 0, silentGain, ctx, stream, source, proc, ws, turn, active = null, tvDir = "ja", ready = false, stopping = false, playUntil = 0, timer, retryTimer, retries = 0, lock = null, pendingMode = null;
 
 const say = t => $("status").textContent = t;
 const isTv = () => active === "tv";
+
+function loadSavedKey() {
+  try {
+    const saved = localStorage.getItem(KEY_STORAGE);
+    if (saved) $("key").value = saved;
+  } catch (e) {}
+}
+
+function syncKeyStorage() {
+  try {
+    if ($("saveKey").checked) {
+      const v = $("key").value.trim();
+      if (v) localStorage.setItem(KEY_STORAGE, v);
+      else localStorage.removeItem(KEY_STORAGE);
+    } else {
+      localStorage.removeItem(KEY_STORAGE);
+    }
+  } catch (e) {}
+}
+
+loadSavedKey();
+
+$("key").addEventListener("input", syncKeyStorage);
+$("saveKey").addEventListener("change", syncKeyStorage);
+$("delKey").onclick = () => {
+  $("key").value = "";
+  try { localStorage.removeItem(KEY_STORAGE); } catch (e) {}
+  say("保存されたAPIキーを削除しました。");
+};
 
 function bytesToBase64(bytes) {
   let binary = "";
@@ -259,6 +292,7 @@ function bytesToBase64(bytes) {
 async function start(mode, dir = "ja") {
   const key = $("key").value.trim();
   if (!key) return say("APIキーを入力してください。");
+  syncKeyStorage();
   if (!navigator.mediaDevices?.getUserMedia) return say("マイクが使えません。https:// のアドレスで開いてください。");
   active = mode;
   if (mode === "tv") tvDir = dir;
