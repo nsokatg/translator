@@ -1,0 +1,419 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="日英通訳">
+<link rel="apple-touch-icon" sizes="180x180" href="icon.png">
+<link rel="icon" type="image/png" href="icon.png">
+<title>日英 対面通訳</title>
+<meta name="theme-color" content="#f5f7f9">
+<style>
+:root{--bg:#f5f7f9;--card:#fff;--soft:#eef2f5;--ink:#22323c;--muted:#687a86;--line:#e1e8ec;--ja:#dfeefa;--en:#e1f3e7;--tv:#eeeaf8;--on:#fdecc8;--accent:#3f7690}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;height:100%}
+body{height:100dvh;display:flex;flex-direction:column;background:var(--bg);color:var(--ink);font-family:-apple-system,"Hiragino Sans","Yu Gothic UI",sans-serif;-webkit-text-size-adjust:100%}
+button,input{font:inherit;color:inherit}
+button{border:0;border-radius:14px;background:var(--soft);min-height:44px;padding:8px 14px;font-weight:600;cursor:pointer;touch-action:manipulation;user-select:none;-webkit-user-select:none}
+button:active:not(:disabled){transform:scale(.98)}
+button:disabled{opacity:.45}
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+header{display:flex;align-items:center;gap:8px;padding:calc(env(safe-area-inset-top) + 6px) max(14px,env(safe-area-inset-right)) 6px max(14px,env(safe-area-inset-left))}
+h1{flex:1;margin:0;font-size:18px}
+header button{background:var(--card);border:1px solid var(--line);font-size:14px}
+#log{flex:1;min-height:0;overflow:auto;display:flex;flex-direction:column;gap:10px;padding:8px max(14px,env(safe-area-inset-right)) 8px max(14px,env(safe-area-inset-left));overscroll-behavior:contain}
+#log:empty::before{content:"下のボタンを押して話してください";margin:auto;color:var(--muted);font-size:14px}
+.turn{flex:none;max-width:min(88%,640px);padding:10px 14px;border-radius:18px}
+.ja{background:var(--ja);align-self:flex-start;border-bottom-left-radius:5px}
+.en{background:var(--en);align-self:flex-end;border-bottom-right-radius:5px}
+.src{font-size:13px;color:var(--muted);line-height:1.5}
+.dst{font-size:21px;line-height:1.45;font-weight:600;margin-top:2px;overflow-wrap:anywhere}
+.turn.has-audio{cursor:pointer}
+.turn.has-audio::after{content:"▶ 再生";display:inline-block;margin-top:8px;padding:4px 12px;border-radius:99px;background:rgba(255,255,255,.75);font-size:12px;font-weight:600;color:var(--accent)}
+.turn.playing{outline:2px solid #d9a84e}
+.turn.playing::after{content:"♪ 再生中"}
+.turn.tv{align-self:stretch;max-width:none;background:var(--card);border-left:4px solid #9d89c4}
+.tv .dst{font-size:25px;margin:0}
+.tv .src{display:none}
+body.orig .tv .src{display:block}
+body.xl .dst{font-size:27px}
+body.xl .tv .dst{font-size:36px;line-height:1.35}
+footer{background:var(--card);border-top:1px solid var(--line);border-radius:22px 22px 0 0;box-shadow:0 -4px 16px rgba(34,50,60,.06);padding:8px max(12px,env(safe-area-inset-right)) calc(env(safe-area-inset-bottom) + 10px) max(12px,env(safe-area-inset-left));display:flex;flex-direction:column;gap:8px}
+#status{font-size:12.5px;line-height:1.4;text-align:center;color:var(--muted);min-height:18px}
+body.is-active #status{color:#8a5a0c;font-weight:600}
+#talk{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+#talk button{min-height:84px;border-radius:20px;font-size:18px;line-height:1.3}
+small{display:block;font-size:11.5px;font-weight:500;color:var(--muted)}
+#bJa{background:var(--ja)}
+#bEn{background:var(--en)}
+#tvBar{display:grid;grid-template-columns:auto 1fr 1fr;align-items:center;gap:8px;font-size:12px;color:var(--muted)}
+#tvBar button{background:var(--tv);font-size:13px;color:var(--ink)}
+footer button.on{background:var(--on);box-shadow:0 0 0 2px #e2b866 inset}
+#talk button.on small{font-size:0}
+#talk button.on small::after{content:"■ タップで停止";font-size:12px;color:#8a5a0c}
+dialog{width:min(100% - 24px,420px);max-height:85dvh;border:0;border-radius:22px;padding:16px;background:var(--card);color:var(--ink)}
+dialog::backdrop{background:rgba(34,50,60,.28)}
+dialog h2{margin:0 0 12px;font-size:17px}
+#key{width:100%;min-height:46px;padding:10px 12px;border:1px solid var(--line);border-radius:12px;background:var(--soft);font-size:16px}
+label{display:flex;justify-content:space-between;align-items:center;min-height:46px;border-bottom:1px solid var(--line);font-size:15px}
+label input{width:22px;height:22px;accent-color:var(--accent)}
+.row{display:flex;gap:8px;margin-top:12px}
+.row button{flex:1;font-size:14px}
+#close{width:100%;margin-top:12px;background:var(--ja)}
+@media (orientation:landscape) and (max-height:500px){
+  header{padding-top:4px;padding-bottom:2px}
+  footer{flex-direction:row;align-items:center;border-radius:0}
+  #status{display:none}
+  #talk,#tvBar{flex:1}
+  #talk button{min-height:48px;font-size:15px}
+  #talk small{display:none}
+}
+</style>
+</head>
+<body>
+<header>
+  <h1>日英通訳</h1>
+  <button id="size" type="button" aria-pressed="false">文字を大きく</button>
+  <button id="menu" type="button">設定</button>
+</header>
+<main id="log" aria-live="polite"></main>
+<footer>
+  <div id="status" role="status">話す言語のボタンを押してください。</div>
+  <div id="talk">
+    <button id="bJa" type="button">日本語で話す<small>→ 英語に翻訳</small></button>
+    <button id="bEn" type="button">Speak English<small>→ Japanese</small></button>
+  </div>
+  <div id="tvBar">
+    <span>TV字幕</span>
+    <button id="bTvJa" type="button">英 → 日</button>
+    <button id="bTvEn" type="button">日 → 英</button>
+  </div>
+</footer>
+<dialog id="settings">
+  <h2>設定</h2>
+  <input id="key" type="password" placeholder="Gemini APIキー" autocomplete="off">
+  <label>キーをこの端末に保存<input id="saveKey" type="checkbox" checked></label>
+  <label>訳を自動で読み上げる<input id="voice" type="checkbox"></label>
+  <label>テレビの原文も表示<input id="orig" type="checkbox"></label>
+  <div class="row">
+    <button id="save" type="button">ログを保存</button>
+    <button id="clear" type="button">ログを消去</button>
+    <button id="delKey" type="button">キー削除</button>
+  </div>
+  <button id="close" type="button">閉じる</button>
+</dialog>
+<script>
+const MODEL = "models/gemini-4-live-translate";
+const URL_BASE = "wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContent?key=";
+const $ = id => document.getElementById(id);
+const records = [];
+let run = 0, openedAt = 0, silentGain, ctx, stream, source, proc, ws, turn, active = null, ready = false, stopping = false, playUntil = 0, timer, retryTimer, retries = 0, lock = null;
+const playing = new Set();
+const KEY_STORAGE = "gemini_live_translate_api_key_v1";
+let tvDir = "ja", pendingMode = null, nextCtx = null;
+const newContext = () => new (window.AudioContext || window.webkitAudioContext)();
+
+const say = t => $("status").textContent = t;
+
+try {
+  const saved = localStorage.getItem(KEY_STORAGE);
+  if (saved) $("key").value = saved;
+} catch (e) {}
+
+function syncKeyStorage() {
+  try {
+    const v = $("key").value.trim();
+    if ($("saveKey").checked && v) localStorage.setItem(KEY_STORAGE, v);
+    else localStorage.removeItem(KEY_STORAGE);
+  } catch (e) {}
+}
+
+$("key").addEventListener("input", syncKeyStorage);
+$("saveKey").addEventListener("change", syncKeyStorage);
+$("delKey").onclick = () => {
+  $("settings").close();
+  $("key").value = "";
+  try { localStorage.removeItem(KEY_STORAGE); } catch (e) {}
+  say("保存されたAPIキーを削除しました。");
+};
+
+function bytesToBase64(bytes) {
+  let binary = "";
+  for (let i = 0; i < bytes.length; i += 0x8000) binary += String.fromCharCode.apply(null, bytes.subarray(i, i + 0x8000));
+  return btoa(binary);
+}
+
+async function start(lang, dir = "ja") {
+  const key = $("key").value.trim();
+  if (!key) { $("settings").showModal(); return say("APIキーを入力してください。"); }
+  if (!navigator.mediaDevices?.getUserMedia) return say("マイクが使えません。https:// のアドレスで開いてください。");
+  syncKeyStorage();
+  if (lang === "tv") tvDir = dir;
+  active = lang; ready = false; stopping = false; turn = null; pendingMode = null;
+  buttons();
+  say("接続中です…");
+  retries = 0;
+  const id = ++run;
+  stopPlayback();
+  const tv = lang === "tv";
+  try {
+    // iOSで2回目以降に無音になるのを防ぐため、毎回作り直す
+    const old = ctx;
+    ctx = nextCtx || newContext();
+    nextCtx = null;
+    old?.close().catch(() => {});
+    await ctx.resume();
+    // テレビの音は雑音扱いで消されないよう、補正を切る
+    const media = await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:!tv, noiseSuppression:!tv, autoGainControl:true}});
+    if (id !== run) return media.getTracks().forEach(t => t.stop());
+    stream = media;
+  } catch (e) {
+    if (id !== run) return;
+    return finish("マイクを使用できません。Safariの設定でマイクを許可してください。");
+  }
+  keepAwake();
+  connect();
+}
+
+async function keepAwake() {
+  if (lock && !lock.released) return;
+  try {
+    const got = await navigator.wakeLock?.request("screen");
+    if (!got) return;
+    if (active) lock = got; else got.release();
+  } catch (e) {}
+}
+
+function connect() {
+  const key = $("key").value.trim();
+  let opened = false;
+  ready = false;
+  const sock = ws = new WebSocket(URL_BASE + encodeURIComponent(key));
+  sock.onopen = () => sock.send(JSON.stringify({setup:{
+    model: MODEL,
+    inputAudioTranscription: {},
+    outputAudioTranscription: {},
+    generationConfig: {
+      responseModalities: ["AUDIO"],
+      translationConfig: {targetLanguageCode: active === "tv" ? tvDir : active === "ja" ? "en" : "ja", echoTargetLanguage: false}
+    }
+  }}));
+  sock.onmessage = async ev => {
+    let msg;
+    try { msg = JSON.parse(typeof ev.data === "string" ? ev.data : await ev.data.text()); } catch (e) { return; }
+    if (sock !== ws) return;
+    if (msg.setupComplete) {
+      opened = ready = true;
+      openedAt = Date.now();
+      if (!proc) capture();
+      say(active === "tv" ? "字幕を表示中です。終了は同じボタンを押してください。" : "聞き取り中です。話し終えたら同じボタンを押してください。");
+    }
+    if (msg.goAway) return sock.close();
+    const c = msg.serverContent;
+    if (!c) return;
+    if (c.inputTranscription?.text) add("src", c.inputTranscription.text);
+    if (c.outputTranscription?.text) add("dst", c.outputTranscription.text);
+    if (c.outputTranscription?.text) retries = 0;
+    for (const p of c.modelTurn?.parts || []) {
+      if (!p.inlineData || active === "tv") continue;
+      if (!turn) add("dst", "");
+      const record = turn;
+      record.audio.push(p.inlineData.data);
+      record.el.classList.add("has-audio");
+      record.el.onclick = () => replay(record);
+      if ($("voice").checked) play(p.inlineData.data);
+    }
+  };
+  sock.onerror = () => { if (sock === ws) say("通信エラーが発生しました。"); };
+  sock.onclose = ev => {
+    if (sock !== ws) return;
+    // テレビ字幕は一度つながっていれば自動で再接続する（最大5回連続）
+    if (opened && Date.now() - openedAt > 30000) retries = 0;
+    if (active === "tv" && !stopping && (opened || retries) && retries < 5) {
+      ready = false; turn = null; retries++;
+      say("再接続しています…");
+      retryTimer = setTimeout(connect, 1000 * retries);
+      return;
+    }
+    finish(stopping ? "停止しました。" : "接続が切れました。" + (ev.reason || "APIキーと通信環境を確認してください。"));
+  };
+}
+
+function capture() {
+  source = ctx.createMediaStreamSource(stream);
+  proc = ctx.createScriptProcessor(4096, 1, 1);
+  proc.onaudioprocess = e => {
+    if (!ready || ws?.readyState !== 1) return;
+    const input = e.inputBuffer.getChannelData(0);
+    const ratio = ctx.sampleRate / 16000;
+    const pcm = new Int16Array(Math.floor(input.length / ratio));
+    // 停止後と読み上げ中は無音を送る（訳文の確定と回り込み防止）
+    if (!stopping && ctx.currentTime > playUntil) {
+      for (let i = 0; i < pcm.length; i++) {
+        const from = Math.floor(i * ratio), to = Math.floor((i + 1) * ratio);
+        let sum = 0;
+        for (let j = from; j < to; j++) sum += input[j];
+        pcm[i] = Math.max(-1, Math.min(1, sum / (to - from))) * 32767;
+      }
+    }
+    const data = bytesToBase64(new Uint8Array(pcm.buffer));
+    ws.send(JSON.stringify({realtimeInput:{audio:{data, mimeType:"audio/pcm;rate=16000"}}}));
+  };
+  source.connect(proc);
+  silentGain = ctx.createGain();
+  silentGain.gain.value = 0;
+  proc.connect(silentGain);
+  silentGain.connect(ctx.destination);
+}
+
+function play(b64) {
+  const bytes = Uint8Array.from(atob(b64), c => c.charCodeAt(0));
+  const pcm = new Int16Array(bytes.buffer, 0, bytes.length >> 1);
+  const buf = ctx.createBuffer(1, pcm.length, 24000);
+  buf.getChannelData(0).set(Float32Array.from(pcm, v => v / 32768));
+  const node = ctx.createBufferSource();
+  node.buffer = buf;
+  node.connect(ctx.destination);
+  playUntil = Math.max(playUntil, ctx.currentTime);
+  node.start(playUntil);
+  playUntil += buf.duration;
+  playing.add(node);
+  node.onended = () => {
+    playing.delete(node);
+    if (!playing.size) document.querySelector(".turn.playing")?.classList.remove("playing");
+  };
+}
+
+function stopPlayback() {
+  for (const node of playing) { node.onended = null; node.stop(); }
+  playing.clear();
+  playUntil = 0;
+  document.querySelector(".turn.playing")?.classList.remove("playing");
+}
+
+async function replay(record) {
+  if (active) return say("停止してから、会話をタップしてください。");
+  await ctx.resume();
+  stopPlayback();
+  record.el.classList.add("playing");
+  record.audio.forEach(play);
+}
+
+function add(kind, text) {
+  if (!turn) {
+    const el = document.createElement("div");
+    el.className = "turn " + active;
+    for (const name of ["src", "dst"]) {
+      const part = document.createElement("div");
+      part.className = name;
+      el.append(part);
+    }
+    $("log").append(el);
+    turn = {time: new Date().toLocaleTimeString("ja-JP"), lang: active, src: "", dst: "", audio: [], el};
+    records.push(turn);
+  }
+  turn[kind] += text;
+  let rest = "";
+  if (active === "tv" && kind === "dst") {
+    // 文末で区切る。長すぎる文は読点で区切る
+    const long = tvDir === "en" ? 120 : 60;
+    const m = turn.dst.match(/^[\s\S]*?([。！？!?]|\.(?=\s|$))/) || (turn.dst.length > long && turn.dst.match(/^[\s\S]*[、,]/));
+    if (m) { rest = turn.dst.slice(m[0].length); turn.dst = m[0]; }
+  }
+  turn.el.querySelector("." + kind).textContent = turn[kind];
+  if (active === "tv" && kind === "dst" && (rest || /[。！？!?.]$/.test(turn.dst))) {
+    turn = null;
+    if (rest) add("dst", rest);
+  }
+  $("log").scrollTop = $("log").scrollHeight;
+}
+
+function stop() {
+  if (!ready) return finish("中止しました。");
+  stopping = true;
+  buttons();
+  say("翻訳を仕上げています…");
+  timer = setTimeout(() => finish("停止しました。"), 5000);
+}
+
+function finish(message) {
+  clearTimeout(timer); clearTimeout(retryTimer);
+  lock?.release().catch(() => {}); lock = null;
+  const sock = ws;
+  const next = pendingMode;
+  pendingMode = null;
+  run++; ws = null; active = null; ready = false; stopping = false; turn = null; playUntil = 0;
+  sock?.close();
+  proc?.disconnect(); silentGain?.disconnect(); source?.disconnect();
+  stream?.getTracks().forEach(t => t.stop());
+  proc = source = stream = null;
+  buttons();
+  if (next) return start(next.mode, next.dir);
+  say(message);
+}
+
+function buttons() {
+  document.body.classList.toggle("is-active", active !== null);
+  const states = {
+    bJa: active === "ja",
+    bEn: active === "en",
+    bTvJa: active === "tv" && tvDir === "ja",
+    bTvEn: active === "tv" && tvDir === "en"
+  };
+  for (const [id, on] of Object.entries(states)) {
+    $(id).classList.toggle("on", on);
+    $(id).disabled = stopping;
+  }
+}
+
+function switchMode(mode, dir = "ja") {
+  if (!active) return start(mode, dir);
+  if (active !== mode || (mode === "tv" && tvDir !== dir)) {
+    pendingMode = { mode, dir };
+    // タップした瞬間に次の音声処理を用意する（iOS対策）
+    nextCtx?.close().catch(() => {});
+    nextCtx = newContext();
+    nextCtx.resume().catch(() => {});
+  }
+  stop();
+}
+
+$("bJa").onclick = () => switchMode("ja");
+$("bEn").onclick = () => switchMode("en");
+$("bTvJa").onclick = () => switchMode("tv", "ja");
+$("bTvEn").onclick = () => switchMode("tv", "en");
+$("size").onclick = () => {
+  const big = document.body.classList.toggle("xl");
+  $("size").textContent = big ? "文字を標準に" : "文字を大きく";
+  $("size").setAttribute("aria-pressed", big);
+};
+$("menu").onclick = () => $("settings").showModal();
+$("close").onclick = () => $("settings").close();
+if (!$("key").value) $("settings").showModal();
+$("orig").onchange = () => document.body.classList.toggle("orig", $("orig").checked);
+document.addEventListener("visibilitychange", () => {
+  if (!document.hidden && active) { ctx?.resume(); keepAwake(); }
+});
+
+$("save").onclick = async () => {
+  $("settings").close();
+  if (!records.length) return say("保存する会話がありません。");
+  const text = records.map(r => `[${r.time}] ${{ja:"日本語", en:"English", tv:"テレビ"}[r.lang]}\n原文: ${r.src}\n訳文: ${r.dst}\n`).join("\n");
+  const file = new File([text], "通訳ログ_" + new Date().toLocaleDateString("sv-SE") + ".txt", {type:"text/plain"});
+  if (navigator.canShare?.({files:[file]})) {
+    try { return await navigator.share({files:[file]}); }
+    catch (e) { if (e.name === "AbortError") return; }
+  }
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(file);
+  a.download = file.name;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+};
+
+$("clear").onclick = () => { $("settings").close(); stopPlayback(); records.length = 0; turn = null; $("log").textContent = ""; };
+</script>
+</body>
+</html>
